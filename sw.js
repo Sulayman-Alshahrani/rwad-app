@@ -1,5 +1,5 @@
 // يحفظ ملفات الموقع في الجوال عشان يفتح على طول، ويجيب الجديد في الخلفية للفتحة الجاية
-const BOX = 'rwad-b2d8d3a3', FILES = ['./', 'config.js', 'fb-13.5.1-push.js', 'app.webmanifest', 'tab.png'];
+const BOX = 'rwad-ed5a6a48', FILES = ['./', 'config.js', 'fb-13.5.1-push.js', 'app.webmanifest', 'tab.png'];
 const grab = u => fetch(u, {cache: 'no-cache'});
 self.addEventListener('install', e => e.waitUntil(caches.open(BOX).then(c => Promise.all(FILES.map(async f => { const r = await grab(f); if (!r.ok) throw r.status; await c.put(f, r) }))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('rwad-') && x !== BOX).map(x => caches.delete(x)))).then(() => self.clients.claim())));
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
 // الإشعار يوصل حتى والموقع مقفل، وضغطته تفتح الصفحة المقصودة
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json().data || {} } catch {}
-  e.waitUntil(self.registration.showNotification(d.title || 'روّاد سلطان', {body: d.body || '', icon: 'home-192.png', badge: 'tab.png', tag: d.tag || undefined, dir: 'rtl', lang: 'ar', data: {to: /^[a-z]+$/.test(d.to) ? d.to : ''}}));
+  e.waitUntil(self.registration.showNotification(d.title || 'روّاد سلطان', {body: d.body || '', icon: 'home-192.png', badge: 'tab.png', tag: d.tag || undefined, dir: 'rtl', lang: 'ar', data: {to: /^([\w-]+\/)?[a-z]+$/.test(d.to) ? d.to : ''}}));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close(); const url = new URL('./#' + (e.notification.data?.to || ''), self.location).href;
