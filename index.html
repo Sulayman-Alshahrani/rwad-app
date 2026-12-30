@@ -114,8 +114,8 @@ details summary{cursor:pointer;font:700 17px var(--head);padding:12px 4px}
 /* إضافة مهمة */
 .add{background:var(--c);color:var(--k);border-radius:24px;padding:22px clamp(18px,3vw,30px) 24px;display:grid;gap:14px}
 .add .go{padding-inline:30px}.add:not(.pm) .go{background:var(--navy);border-color:var(--navy);color:#fff}.add input,.add .pick{background:#fff;color:var(--navy);border-color:transparent;color-scheme:only light}.add .pick.ph{color:#4a6672}.add .pick svg{stroke:#4a6672}.add :focus-visible{outline-color:var(--k)}.add .to .ic{box-shadow:0 0 0 1.5px var(--b)}
-.add .g{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.2fr) 180px auto;gap:12px;align-items:end}
-.f{display:grid;gap:4px;font:700 17px/1.4 var(--head)}.f small{font:400 15px/1.5 var(--body);color:var(--dim);margin-bottom:4px}
+.add .g{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.2fr) 180px auto;gap:12px;align-items:start}@media(min-width:900px){.add .g>.go{margin-top:28px}}
+.f{display:grid;gap:4px;font:700 17px/1.4 var(--head)}.ob{align-content:start}.cs{display:flex;gap:10px;align-items:center}.cs .pick{flex:1;min-width:0}.ob>.txt{justify-self:start}.add .ob .txt{color:inherit}.f small{font:400 15px/1.5 var(--body);color:var(--dim);margin-bottom:4px}
 fieldset{border:0;margin:0;padding:0}legend{font:700 17px/1.4 var(--head);padding:0;margin-bottom:6px}
 .add fieldset{grid-column:1/-1;display:flex;align-items:center;gap:8px 22px;flex-wrap:wrap}.add legend{float:inline-start;margin:0}
 .to{display:flex;gap:6px 22px;flex-wrap:wrap}.to label{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font:600 16px var(--head)}
@@ -397,11 +397,14 @@ const account = () => users.find(u => u.id === meUid);
 const me = () => P(account()?.pid);
 const isTop = p => TOPS.includes(p?.role);
 const boss = k => { const m = me(); return !!m && (isTop(m) || (m.role === 'dir' && m.team === k)) };
-const mine = t => !!me() && t.owner === me().id;
+const mine = t => !!me() && owners(t).includes(me().id);
 const nameOf = p => p?.show || p?.name || '';
-const own = t => nameOf(P(t.owner)) || 'بدون مسؤول';
+// المهمة ممكن تكون على أكثر من اسم: owner الأول، وco الباقين (وأرقامهم في help بعد، عشان القواعد تسمح لهم يسلّمون)
+const owners = t => [...new Set([t.owner, ...(Array.isArray(t.co) ? t.co : [])])].filter(P);
+const names = k => k.map(x => nameOf(P(x))).join('، ').replace(/، ([^،]*)$/, ' و$1');
+const own = t => names(owners(t)) || 'بدون مسؤول';
 // اللي عرضوا مساعدتهم في المهمة، غير صاحبها
-const helpers = t => (Array.isArray(t.help) ? t.help : []).filter(k => k !== t.owner && P(k));
+const helpers = t => (Array.isArray(t.help) ? t.help : []).filter(k => !owners(t).includes(k) && P(k));
 const helping = t => !!me() && helpers(t).includes(me().id);
 const leadOf = k => people.find(p => p.team === k && p.role === 'dir');
 const order = p => [...TOPS, 'dir', 'member', 'alum'].indexOf(p.role);
@@ -474,7 +477,7 @@ function row(t, mode) {
   const to = goesTo(t).map(k => TEAMS[k]).join(' و');
   return `<li class="t ${s}" data-id="${esc(t.id)}">
     <div class="what">${mode === 'mine' || mode === 'team' ? '' : `<small>${teamTag(t.team)}</small>`}<button class="ttl" data-a="open">${esc(t.title)}</button>
-      ${mode === 'mine' ? '' : `<span class="who">${esc(own(t))}</span>`}
+      ${mode !== 'mine' ? `<span class="who">${esc(own(t))}</span>` : owners(t).length > 1 ? `<small class="dim">معك ${esc(names(owners(t).filter(k => k !== me().id)))}</small>` : ''}
       ${helpers(t).length ? `<small class="dim">${s === 'done' ? 'ساعد فيها' : 'يساعد فيها'} ${helpers(t).map(k => esc(nameOf(P(k)))).join('، ')}</small>` : ''}
       ${src && s === 'wait' ? `<small class="dim">تنتظر ${TEAMS[src.team]}: ${esc(src.title)}</small>` : ''}
       ${to && s !== 'done' ? `<small class="dim">${to} ${goesTo(t).length > 1 ? 'ينتظرونها' : 'ينتظرها'}</small>` : ''}
@@ -486,8 +489,8 @@ function row(t, mode) {
 function tell(t) {
   const lead = leadOf(t.team), o = P(t.owner), p = lead || o;
   if (!p || p.id === me()?.id) return '';
-  const other = o && o.id !== p.id;
-  const x = `السلام عليكم ${nameOf(p)}\nمهمة: ${t.title}\n${other ? 'المسؤول: ' + nameOf(o) + '\n' : ''}الموعد: ${when(t)} (${left(t)})\n${other ? 'ياليت تتابع مع ' + nameOf(o) + '، وتعطيني خبر متى تخلص.' : 'عطني خبر متى تخلص.'}`;
+  const other = o && (o.id !== p.id || owners(t).length > 1), O = own(t), many = owners(t).length > 1;
+  const x = `السلام عليكم ${nameOf(p)}\nمهمة: ${t.title}\n${other ? (many ? 'المسؤولين: ' : 'المسؤول: ') + O + '\n' : ''}الموعد: ${when(t)} (${left(t)})\n${other ? 'ياليت تتابع مع ' + O + '، وتعطيني خبر متى تخلص.' : 'عطني خبر متى تخلص.'}`;
   return `<a class="btn" href="${esc('https://wa.me/?text=' + encodeURIComponent(x))}" target="_blank" rel="noopener">بلّغ ${esc(first(nameOf(p)))}</a>`;
 }
 
@@ -532,10 +535,10 @@ function vAll() {
 // مسار كل واحد على قد مهامه، ويوصل الكأس لما تنعتمد كلها. النار = كم مهمة ورا بعض تسلّمت قبل موعدها، والتأخير يطفيها.
 const sent = t => Math.min(t.sentAt || Infinity, t.doneAt || Infinity);
 function streak(id) {
-  const a = tasks.filter(t => t.owner === id), D = a.filter(t => t.state === 'done').sort((x, y) => sent(x) - sent(y));
+  const a = tasks.filter(t => owners(t).includes(id)), D = a.filter(t => t.state === 'done').sort((x, y) => sent(x) - sent(y));
   // المهمة اللي ساعد فيها وانعتمدت تنحسب له، وتأخرها ما يطفي ناره لأنها مو عليه
   const H = tasks.filter(t => t.state === 'done' && helpers(t).includes(id)), n = D.length + H.length, all = a.length + H.length;
-  let fire = 0; [...D, ...H].sort((x, y) => sent(x) - sent(y)).forEach(t => { const l = sent(t) > time(t) && sent(t) !== Infinity; fire = !l ? fire + 1 : t.owner === id ? 0 : fire });
+  let fire = 0; [...D, ...H].sort((x, y) => sent(x) - sent(y)).forEach(t => { const l = sent(t) > time(t) && sent(t) !== Infinity; fire = !l ? fire + 1 : owners(t).includes(id) ? 0 : fire });
   if (a.some(isLate)) fire = 0;
   return {n, all, won: all > 0 && n === all, part: all ? n / all : 0, fire, soon: fire > 0 && a.some(t => t.state === 'todo' && !isLate(t) && diff(new Date(), t.due) <= 1), at: Math.max(0, ...D.concat(H).map(t => t.doneAt || 0))};
 }
@@ -571,7 +574,7 @@ function vMine() {
   const m = me(), a = tasks.filter(mine).sort(byDue), by = s => a.filter(t => s.includes(status(t))), done = by(['done']);
   const L = lists.filter(l => items.some(x => x.list === l.id && x.owner === m.id) || (l.team === m.team && m.role === 'member'));
   return `<section><div class="hi card ${m.team}"><div><h2>هلا ${esc(first(nameOf(m)))}</h2>${a.length ? `<p class="dim">${done.length ? `خلصت ${ar(done.length)} من ${ar(a.length)} من مهامك.` : `عليك ${nTasks(a.length)}.`}</p>` : ''}${mineFire(m)}</div>${art(m.team)}</div>
-  ${a.length === done.length ? `<p class="none">${a.length ? 'خلصت كل مهامك، يعطيك العافية.' : 'ما عليك مهام للحين. أول ما يضيف لك مدير الفريق مهمة بتطلع هنا.'}${tasks.some(t => !P(t.owner) && t.state === 'todo') ? ` <a href="#${to_('open')}">فيه مهام تنتظر أحد يمسكها</a>` : ''}</p>` : ''}
+  ${a.length === done.length ? `<p class="none">${a.length ? 'خلصت كل مهامك، يعطيك العافية.' : 'ما عليك مهام للحين. أول ما يضيف لك مدير الفريق مهمة بتطلع هنا.'}${tasks.some(free) ? ` <a href="#${to_('open')}">فيه مهام تنتظر أحد يمسكها</a>` : ''}</p>` : ''}
   ${group('المطلوب منك الحين', rows(by(['late', 'now']), 'mine'))}${group('تساعد فيها', rows(tasks.filter(t => helping(t) && t.state !== 'done').sort(byDue), 'help'))}${group('سلّمتها وتنتظر الاعتماد', rows(by(['review']), 'mine'))}${group('بعدين، تنتظر فريق ثاني', rows(by(['wait']), 'mine'))}${oldBox(done, 'mine')}</section>
   ${L.map(l => { const b = itemsOf(l); return `<section><div class="sp"><h2>${esc(l.title)}</h2>${l.team === m.team ? `<button data-a="paste" data-l="${esc(l.id)}">أضف أسماء</button>` : ''}</div>${itemTable(l, b)}</section>` }).join('')}`;
 }
@@ -580,7 +583,7 @@ const oldBox = (a, mode) => a.length ? `<details><summary>المكتملة (${ar
 
 // ---------- مهام الكل ----------
 // كل عضو يشوف مهام روّاد: اللي بدون مسؤول يمسكها، واللي لها صاحب يساعده فيها، والاعتماد يبقى لمدير الفريق
-const free = t => !P(t.owner) && t.state === 'todo';
+const free = t => !owners(t).length && t.state === 'todo';
 const openAct = t => free(t) ? '<button class="go" data-a="take">أنا لها</button>' : t.state !== 'todo' ? '' : mine(t) ? '<small class="dim">مهمتك</small>' : helping(t) ? '<button data-a="unhelp">انسحب</button>' : '<button data-a="help">أساعد فيها</button>';
 function vOpen() {
   const A = tasks.filter(t => !openTeam || t.team === openTeam).sort(byDue), F = A.filter(free), G = A.filter(t => t.state === 'todo' && !free(t)), R = A.filter(t => t.state === 'review'), D = A.filter(t => t.state === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
@@ -602,9 +605,13 @@ function vTeamsTop() {
 }
 const ownerOpts = (k, v) => [['', 'اختر العضو'], ...crew(k).map(p => [p.id, nameOf(p), p.role === 'member' ? '' : ROLES[p.role], 'فريق ' + TEAMS[k]]), ...crew('alum').map(p => [p.id, nameOf(p), '', 'أعضاء سابقون']), ...people.filter(p => isTop(p) && p.team !== k && (isTop(me()) || p.id === v)).map(p => [p.id, nameOf(p), ROLES[p.role], 'إدارة النادي والمشروع'])];
 const toBoxes = (k, on, id) => TK.filter(x => x !== k).map(x => `<label><input type="checkbox" name="${id}" value="${x}"${on.includes(x) ? ' checked' : ''}>${icon(x)}${TEAMS[x]}</label>`).join('');
+// اختيار المسؤول، وتحته أسماء ثانية لو المهمة على أكثر من واحد
+const coSel = (k, v) => `<div class="cs"><select name="co" aria-label="اسم ثاني">${opts(ownerOpts(k, v), v || '')}</select><button type="button" class="txt" data-a="delco">شيله</button></div>`;
+const ownBox = (id, k, t) => { const O = t ? owners(t) : []; return `<div class="f ob" data-k="${k}"><label class="f">المسؤول<select id="${id}">${opts(ownerOpts(k, O[0] || t?.owner), O[0] || t?.owner || '')}</select></label>${O.slice(1).map(x => coSel(k, x)).join('')}<button type="button" class="txt" data-a="addco">أضف اسم ثاني</button></div>` };
+const picked = id => [...new Set([$(id), ...$(id).closest('.ob').querySelectorAll('[name=co]')].map(e => e.value).filter(Boolean))];
 const addForm = () => `<form id="af" class="add ${team}"><div class="hi"><h2>أضف مهمة ${isTop(me()) ? 'لفريق ' + TEAMS[team] : 'لفريقك'}</h2>${art(team)}</div>
   <div class="g"><label class="f big">المهمة<input id="a-t" required maxlength="120" autocomplete="off" placeholder="وش المطلوب؟"></label>
-  <label class="f">المسؤول<select id="a-o">${opts(ownerOpts(team), '')}</select></label>
+  ${ownBox('a-o', team)}
   <label class="f">موعد التسليم<input id="a-d" type="date" required></label><button class="go">أضفها</button>
   <fieldset><legend>بعدها تروح لفريق ثاني؟</legend><div class="to">${toBoxes(team, [], 'a-to')}</div></fieldset></div></form>`;
 function vTeamsMain() {
@@ -616,7 +623,7 @@ function vTeamsMain() {
   ${isTop(me()) ? `<section><h2>إدارة النادي والمشروع</h2>${peopleList(people.filter(isTop).sort((a, b) => order(a) - order(b)))}</section>${crew('alum').length ? `<section><h2>أعضاء سابقون</h2>${peopleList(crew('alum'))}</section>` : ''}` : ''}`;
 }
 const peopleList = a => `<ul class="ppl">${a.map(p => {
-  const n = tasks.filter(t => t.owner === p.id && t.state !== 'done').length, can = isTop(me()) || p.role === 'member', in_ = users.some(u => u.pid === p.id && u.ok);
+  const n = tasks.filter(t => owners(t).includes(p.id) && t.state !== 'done').length, can = isTop(me()) || p.role === 'member', in_ = users.some(u => u.pid === p.id && u.ok);
   return `<li>${can ? `<button data-a="mem" data-k="${esc(p.id)}">${esc(nameOf(p))}</button>` : `<b>${esc(nameOf(p))}</b>`}${fireTag(streak(p.id))}<small>${ROLES[p.role]}${n ? '، ' + nTasks(n) : ''}${auth && !in_ ? '، ما سجّل دخوله' : ''}</small></li>`;
 }).join('')}</ul>`;
 
@@ -692,7 +699,7 @@ function headHome() {
 const span = e => { const f = fmt({day: 'numeric', month: 'long', year: 'numeric'}), a = isDay(e.date) && kd(e.date), b = isDay(e.end) && e.end !== e.date && kd(e.end); return !a ? 'بدون تاريخ للحين' : !b ? f.format(a) : b.getMonth() === a.getMonth() ? `${ar(a.getDate())} إلى ${f.format(b)}` : f.format(a) + ' إلى ' + f.format(b) };
 const gone = e => isDay(e.end || e.date) && diff(new Date(), kd(e.end || e.date)) < 0;
 function evCard(e, i) {
-  const a = raw.tasks.filter(t => (t.ev || 'main') === e.id), d = a.filter(t => t.state === 'done').length, my = a.filter(t => t.owner === me().id && t.state === 'todo').length, n = isDay(e.date) ? diff(new Date(), kd(e.date)) : null;
+  const a = raw.tasks.filter(t => (t.ev || 'main') === e.id), d = a.filter(t => t.state === 'done').length, my = a.filter(t => mine(t) && t.state === 'todo').length, n = isDay(e.date) ? diff(new Date(), kd(e.date)) : null;
   const look = e.id === 'main' ? 'pm' : ['dsn', 'mkt', 'pod'][(i - 1) % 3];
   return `<a class="evc ${isTed(e) ? 'ted' : look}" href="#${e.id}/">${isTed(e) ? XX : e.id === 'main' ? art('pm') : '<svg class="art" viewBox="345 258 390 590" aria-hidden="true"><use href="#lg" width="1080" height="1080" fill="currentColor"/></svg>'}<span class="evt">${isTed(e) ? WM + (tedSub(e) ? `<b>${esc(tedSub(e))}</b>` : '') : `<b>${esc(e.name || NAME)}</b>`}<span>${span(e)}</span><strong>${gone(e) ? 'انتهت، يعطيكم العافية' : n === null ? '' : n > 0 ? 'باقي ' + days(n) : 'اليوم'}</strong><i class="prog"><i style="width:${a.length ? d / a.length * 100 : 0}%"></i></i><small>${a.length ? sofar(d, a.length) : 'ما انضافت مهام للحين'}${my ? `، وعليك ${nTasks(my)}` : ''}</small></span></a>`;
 }
@@ -774,7 +781,7 @@ function detail(id) {
   const t = T(id), s = status(t), b = boss(t.team), src = source(t), kids = tasks.filter(x => x.from === id), open = t.state === 'todo';
   const ln = x => `<p><button type="button" class="txt" data-a="open" data-id="${esc(x.id)}">${esc(x.title)}</button> <span class="dim">${TEAMS[x.team]}، ${LABEL[status(x)]}</span></p>`;
   show({kind: 'detail', id}, `<form data-id="${esc(id)}">${top_(esc(t.title))}
-  <dl><div><dt>الفريق</dt><dd>${teamTag(t.team)}</dd></div><div><dt>المسؤول</dt><dd>${esc(own(t))}</dd></div>${helpers(t).length ? `<div><dt>يساعد</dt><dd>${helpers(t).map(k => esc(nameOf(P(k))) + (b && s !== 'done' ? ` <button type="button" class="txt" data-a="unhelp" data-k="${esc(k)}">شيله</button>` : '')).join('، ')}</dd></div>` : ''}<div><dt>التسليم</dt><dd>${esc(when(t))}</dd></div><div><dt>الحالة</dt><dd class="${s === 'late' ? 'red' : ''}">${LABEL[s]}</dd></div></dl>
+  <dl><div><dt>الفريق</dt><dd>${teamTag(t.team)}</dd></div><div><dt>${owners(t).length > 1 ? 'المسؤولين' : 'المسؤول'}</dt><dd>${esc(own(t))}</dd></div>${helpers(t).length ? `<div><dt>يساعد</dt><dd>${helpers(t).map(k => esc(nameOf(P(k))) + (b && s !== 'done' ? ` <button type="button" class="txt" data-a="unhelp" data-k="${esc(k)}">شيله</button>` : '')).join('، ')}</dd></div>` : ''}<div><dt>التسليم</dt><dd>${esc(when(t))}</dd></div><div><dt>الحالة</dt><dd class="${s === 'late' ? 'red' : ''}">${LABEL[s]}</dd></div></dl>
   ${t.moved?.from ? `<p class="dim">تغيّر الموعد، كان ${esc(when({due: t.moved.from}))}${t.moved.by ? '، وغيّره ' + esc(t.moved.by) : ''}.</p>` : ''}
   ${t.note ? `<p class="pre">${esc(t.note)}</p>` : ''}${t.back && open ? `<p class="red">رجعت للتعديل: ${esc(t.back)}</p>` : ''}
   ${t.work || t.workNote ? `<div><h3>التسليم</h3>${work(t)}</div>` : ''}
@@ -787,7 +794,7 @@ function taskForm(v, id) {
   ${src ? `<p>بعد ${TEAMS[src.team]}: <b>${esc(src.title)}</b><br><span class="dim">توصلكم ${esc(when(src))}</span></p>` : ''}
   <label class="f">المهمة<input id="f-t" required maxlength="120" value="${esc(v.title)}"></label>
   ${isTop(me()) && id ? `<label class="f">الفريق<select id="f-k">${opts(Object.entries(TEAMS), k)}</select></label>` : ''}
-  <label class="f">المسؤول<select id="f-o">${opts(ownerOpts(k, v.owner), v.owner || '')}</select></label>
+  ${ownBox('f-o', k, v)}
   <div class="two"><label class="f">موعد التسليم<input id="f-d" type="date" required value="${esc((v.due || '').slice(0, 10))}"></label><label class="f">الساعة <small>اختياري</small><input id="f-h" type="time" value="${v.due && !v.due.endsWith('T23:59') ? esc(v.due.slice(11, 16)) : ''}"></label></div>
   <fieldset><legend>بعدها تروح لفريق ثاني؟</legend><div class="to" id="f-to">${toBoxes(k, goesTo(v), 'f-to')}</div></fieldset>
   <label class="f">تفاصيل <small>اختياري</small><textarea id="f-n" rows="3" maxlength="1500">${esc(v.note)}</textarea></label>
@@ -810,7 +817,7 @@ function memForm(id) {
   ${top ? `<label class="f">الفريق<select id="m-k">${opts([...Object.entries(TEAMS), ['mgmt', 'إدارة النادي'], ['alum', 'أعضاء سابقون']], p?.team || team)}</select></label><label class="f">الدور<select id="m-r">${opts(Object.entries(ROLES), p?.role || 'member')}</select></label>` : ''}
   <div class="btns"><button class="go">احفظ</button>${p && p.id !== me().id && (top || p.role === 'member') ? '<button type="button" data-a="delmem">احذف العضو</button>' : ''}</div></form>`);
 }
-const audience = () => { const O = people.filter(p => p.id !== me().id), on = f => new Set(tasks.filter(f).map(t => t.owner)), L = on(isLate), S = on(t => t.state === 'todo' && !isLate(t) && diff(new Date(), t.due) <= 3);
+const audience = () => { const O = people.filter(p => p.id !== me().id), on = f => new Set(tasks.filter(f).flatMap(owners)), L = on(isLate), S = on(t => t.state === 'todo' && !isLate(t) && diff(new Date(), t.due) <= 3);
   return [['all', 'كل الأعضاء', O], ['dir', 'مدراء الفرق', O.filter(p => p.role === 'dir')], ['late', 'اللي عليهم مهام متأخرة', O.filter(p => L.has(p.id))], ['soon', 'اللي مواعيدهم خلال ثلاثة أيام', O.filter(p => S.has(p.id))], ...TK.map(k => ['t-' + k, 'فريق ' + TEAMS[k], O.filter(p => p.team === k)])] };
 function letter(k) {
   const n = isDay(set.date) ? diff(new Date(), kd(set.date)) : 0, N = set.name || NAME, L = n > 0 ? `باقي ${days(n)} على ${N}. ` : '', end = `${auth ? '\n\nمهامكم هنا: ' + location.origin + location.pathname : ''}\n\n${nameOf(me())}\n${ROLES[me().role]}، نادي روّاد سلطان`;
@@ -850,13 +857,15 @@ const ACT = {
   mark: (b, t) => setState(t, b.dataset.k), pull: (b, t) => patch('tasks/' + t.id, {state: 'todo'}), seen: (b, t) => patch('tasks/' + t.id, {pmSet: {...t.pmSet, seen: true}}),
   async take(b, t) { if (await patch('tasks/' + t.id, {owner: me().id, took: true}, 'ما انحفظت. يمكن أحد سبقك عليها.')) { if (dlg) shut(); toast('صارت عليك، وتلقاها في مهامك.') } },
   untake: (b, t) => sure(b, 'متأكد؟ بترجع بدون مسؤول') && patch('tasks/' + t.id, {owner: '', took: false}).then(ok => { if (ok) { shut(); toast('رجعت تنتظر أحد يمسكها.') } }),
-  async help(b, t) { if (await save(() => store.help('tasks/' + t.id, me().id, true))) toast(`صرت تساعد ${nameOf(P(t.owner))}، وتلقاها في مهامك.`) },
+  async help(b, t) { if (await save(() => store.help('tasks/' + t.id, me().id, true))) toast(`صرت تساعد ${own(t)}، وتلقاها في مهامك.`) },
   unhelp: (b, t) => save(() => store.help('tasks/' + t.id, b.dataset.k || me().id, false)),
+  addco(b) { const x = b.closest('.ob'); b.insertAdjacentHTML('beforebegin', coSel($('f-k')?.value || x.dataset.k)); b.hidden = x.querySelectorAll('[name=co]').length > 4 },
+  delco(b) { const x = b.closest('.ob'); b.closest('.cs').remove(); x.querySelector('[data-a=addco]').hidden = false },
   openteam(b) { openTeam = openTeam === b.dataset.k ? '' : b.dataset.k; render() },
   edit: (b, t) => taskForm(t, t.id), next: (b, t) => taskForm({team, from: t.id}),
   back: (b, t) => show({kind: 'back', id: t.id}, `<form id="bf">${top_('ترجيع للتعديل')}<p><b>${esc(t.title)}</b> ترجع إلى ${esc(own(t))}.</p><label class="f">وش المطلوب يتعدّل؟<textarea id="b-n" rows="3" maxlength="500" required></textarea></label><button class="go">رجّعها</button></form>`),
   see(b, t) { const u = link(t.work); show({kind: 'see'}, `<form>${top_(esc(t.title))}<iframe src="${esc(embed(u))}" title="${esc(t.title)}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><p class="dim">إذا ما طلع لك، غالبًا صاحب الملف ما فتح المشاركة. <a href="${esc(u)}" target="_blank" rel="noopener">افتحه بصفحة ثانية</a></p></form>`) },
-  async copy(b, t) { await clip(`تذكير: ${t.title}\nالمسؤول: ${own(t)} (فريق ${TEAMS[t.team]})\nالموعد: ${when(t)}`, 'انسخ التذكير، والصقه في الواتساب.') },
+  async copy(b, t) { await clip(`تذكير: ${t.title}\n${owners(t).length > 1 ? 'المسؤولين' : 'المسؤول'}: ${own(t)} (فريق ${TEAMS[t.team]})\nالموعد: ${when(t)}`, 'انسخ التذكير، والصقه في الواتساب.') },
   emails: () => clip(mailTo().join(', '), 'انسخت الإيميلات.'), mail: mailForm, mem: b => memForm(b.dataset.k),
   async del(b) { const t = T(dlg.id); if (t && sure(b, 'متأكد؟ اضغط مرة ثانية')) await undoDrop('tasks/' + t.id, t, 'انحذفت المهمة.') },
   async delmem(b) { const p = P(dlg.id); if (p && sure(b, 'متأكد؟ مهامه بتصير بدون مسؤول')) await undoDrop('people/' + p.id, p, 'انحذف العضو.') },
@@ -905,14 +914,14 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 const checked = n => [...document.querySelectorAll(`[name="${n}"]:checked`)].map(e => e.value);
 const SUBMIT = {
   async af(f) {
-    const v = {...tag(), title: $('a-t').value.trim(), team, owner: $('a-o').value, due: $('a-d').value + 'T23:59', to: checked('a-to'), from: '', note: '', state: 'todo', by: me().id, at: Date.now()};
+    const O = picked('a-o'), v = {...tag(), title: $('a-t').value.trim(), team, owner: O[0] || '', co: O.slice(1), help: O.slice(1), due: $('a-d').value + 'T23:59', to: checked('a-to'), from: '', note: '', state: 'todo', by: me().id, at: Date.now()};
     if (!v.title || !await put('tasks/' + uid(), v)) return;
-    toast(v.owner ? 'وصلت المهمة إلى ' + nameOf(P(v.owner)) + '.' : 'انضافت المهمة، وباقي تختار المسؤول.'); listId = '';
-    $('a-t').value = ''; f.querySelectorAll('[type=checkbox]').forEach(x => x.checked = false); $('a-t').focus(); render();
+    toast(v.owner ? 'وصلت المهمة إلى ' + own(v) + '.' : 'انضافت المهمة، وباقي تختار المسؤول.'); listId = '';
+    $('a-t').value = ''; f.querySelectorAll('.cs').forEach(x => x.remove()); f.querySelector('[data-a=addco]').hidden = false; f.querySelectorAll('[type=checkbox]').forEach(x => x.checked = false); $('a-t').focus(); render();
   },
   async tf() {
     const {id, from} = dlg, o = T(id), due = $('f-d').value + 'T' + ($('f-h').value || '23:59'), k = $('f-k')?.value || dlg.team;
-    const v = {title: $('f-t').value.trim(), team: k, owner: $('f-o').value, due, to: checked('f-to').filter(x => x !== k), note: $('f-n').value.trim()};
+    const O = picked('f-o'), H = o ? helpers(o).filter(x => !O.includes(x)) : [], v = {title: $('f-t').value.trim(), team: k, owner: O[0] || '', co: O.slice(1), help: [...O.slice(1), ...H], due, to: checked('f-to').filter(x => x !== k), note: $('f-n').value.trim()};
     if (o && o.owner !== v.owner) v.took = false;
     if (o && o.due !== due) v.moved = {from: o.due, by: by()};
     if (v.title && await (o ? patch('tasks/' + id, v) : put('tasks/' + uid(), {...tag(), ...v, from, state: 'todo', by: me().id, at: Date.now()}))) { shut(); toast(o ? 'انحفظ التعديل.' : 'انضافت المهمة.') }
@@ -950,7 +959,7 @@ document.addEventListener('change', e => {
   const x = e.target, i = x.closest('[data-i]')?.dataset.i;
   if (x.dataset.f && i) { const v = x.value; patch('items/' + i, {[x.dataset.f]: v}).then(ok => { if (ok && x.dataset.f === 'owner' && v) toast('صار على ' + nameOf(P(v)) + '.'); if (!ok) { $('v-' + view)._h = $('t-main')._h = ''; render() } }) }
   if (x.id === 'l-k') { [$('l-s').value, $('l-b').value] = letter(x.value); if (x.value === 'late') { $('l-a').value = 'late'; label($('l-a')) } mailSync() }
-  if (x.id === 'f-k') { $('f-o').innerHTML = opts(ownerOpts(x.value), $('f-o').value); $('f-to').innerHTML = toBoxes(x.value, checked('f-to'), 'f-to') }
+  if (x.id === 'f-k') { [$('f-o'), ...document.querySelectorAll('#tf [name=co]')].forEach(e => e.innerHTML = opts(ownerOpts(x.value, e.value), e.value)); $('f-to').innerHTML = toBoxes(x.value, checked('f-to'), 'f-to') }
   if (x.id === 'as') { ls.set('rwad-as', x.value); atHome(); leave(); location.hash = ''; enter(x.value) }
 });
 $('dlg').addEventListener('close', () => { if (!$('dlg').open) { dlg = null; $('dlg')._h = ''; $('dlg').textContent = '' } });
